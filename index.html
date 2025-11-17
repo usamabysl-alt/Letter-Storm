@@ -1,0 +1,1161 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    
+    <!-- EKLENDİ: Başlık ve Açıklama -->
+    <title>Letter Storm - Klavye Hız Oyunu</title>
+    <meta name="description" content="Klavye hızınızı test eden eğlenceli ve tempolu bir kelime oyunu.">
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            overflow: hidden; /* Sayfa kaydırmasını engelle */
+            background-color: #111827; /* Koyu tema */
+        }
+        canvas {
+            display: block;
+            background-color: #000; /* Canvas arka planı */
+            width: 100%;
+            height: 100%;
+        }
+        #game-container {
+            width: 100vw;
+            height: 100vh;
+            position: relative;
+        }
+        /* UI Elementleri (Puan, Can vb.) */
+        #ui-container {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            right: 20px;
+            display: flex;
+            justify-content: space-between;
+            color: white;
+            font-size: 24px;
+            font-weight: 600;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.7);
+            pointer-events: none; /* UI'ın tıklamaları engellememesi için */
+        }
+        #ui-left, #ui-right {
+            display: flex;
+            gap: 24px;
+        }
+        /* Başlangıç/Bitiş Modalı */
+        .modal {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background-color: rgba(31, 41, 55, 0.95); /* Koyu gri, yarı şeffaf */
+            color: white;
+            padding: 40px;
+            border-radius: 16px;
+            text-align: center;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+            border: 1px solid rgba(75, 85, 99, 0.7);
+            width: 90%;
+            max-width: 500px;
+        }
+        .modal h2 {
+            font-size: 36px;
+            font-weight: 700;
+            margin-bottom: 20px;
+        }
+        .modal p {
+            font-size: 18px;
+            margin-bottom: 30px;
+            line-height: 1.6;
+        }
+        .modal-button {
+            display: block;
+            width: 100%;
+            background-color: #3b82f6; /* Mavi */
+            color: white;
+            font-size: 18px;
+            font-weight: 600;
+            padding: 14px 20px;
+            border: none;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: background-color 0.2s ease, transform 0.1s ease;
+            margin-top: 15px; /* Mod butonları arasına boşluk */
+        }
+        .modal-button:hover {
+            background-color: #2563eb;
+        }
+        .modal-button:active {
+            transform: scale(0.98);
+        }
+        /* Farklı mod buton renkleri */
+        .modal-button.survival { background-color: #e11d48; } /* Kırmızı */
+        .modal-button.survival:hover { background-color: #be123c; }
+        .modal-button.time-attack { background-color: #f59e0b; } /* Sarı */
+        .modal-button.time-attack:hover { background-color: #d97706; }
+
+        #final-score {
+            font-size: 24px;
+            font-weight: 600;
+            color: #f59e0b; /* Sarı */
+            margin-top: -10px;
+            margin-bottom: 30px;
+        }
+        /* Kontrol Düğmeleri (Sağ Alt) */
+        .control-button {
+            position: absolute;
+            bottom: 20px;
+            background: rgba(31, 41, 55, 0.7);
+            border: 1px solid rgba(75, 85, 99, 0.7);
+            border-radius: 50%;
+            padding: 10px;
+            cursor: pointer;
+            z-index: 100;
+        }
+        .control-button:hover {
+            background: rgba(55, 65, 81, 0.9);
+        }
+        #mute-button {
+            right: 20px; /* Konum: Sağ Alt */
+        }
+        #pause-button {
+            right: 80px; /* Mute'un solunda */
+        }
+        #mute-icon, #unmute-icon, #pause-icon, #play-icon {
+            width: 24px;
+            height: 24px;
+            color: white;
+        }
+    </style>
+</head>
+<body class="bg-gray-900">
+
+    <div id="game-container">
+        <!-- Canvas (Oyun alanı) -->
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- UI (Puan, Can vb.) -->
+        <div id="ui-container">
+            <div id="ui-left">
+                <div id="score-stat">Puan: <span id="score">0</span></div>
+                <div id="level-stat">Seviye: <span id="level">1</span></div>
+            </div>
+            <div id="ui-right">
+                <!-- GÜNCELLEME: 90 Saniye -->
+                <div id="timer-stat" style="display: none;">Süre: <span id="timer">90</span>s</div>
+                <div id="lives-stat">Can: <span id="lives">3</span> ❤️</div>
+            </div>
+        </div>
+        
+        <!-- Ses Düğmesi -->
+        <button id="mute-button" class="control-button" title="Sesi Aç/Kapat">
+            <!-- Ses Açık İkonu (SVG) -->
+            <svg id="unmute-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19.114 5.636a9 9 0 0 1 0 12.728M16.463 8.288a5.25 5.25 0 0 1 0 7.424M6.75 8.25l4.72-4.72a.75.75 0 0 1 1.28.53v15.88a.75.75 0 0 1-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.507-1.938-1.354A9.01 9.01 0 0 1 2.25 12c0-.83.112-1.633.322-2.396C2.806 8.756 3.63 8.25 4.51 8.25H6.75Z" />
+            </svg>
+            <!-- Ses Kapalı İkonu (SVG) -->
+            <svg id="mute-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" style="display: none;">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M17.25 9.75 19.5 12m0 0 2.25 2.25M19.5 12l2.25-2.25M19.5 12l-2.25 2.25m-10.5-6.062c0-1.299.8-2.512 2.07-2.863a2.97 2.97 0 0 1 1.01-.193c.57 0 1.1.117 1.58.345a2.98 2.98 0 0 1 1.087 1.06M6.75 8.25l4.72-4.72a.75.75 0 0 1 1.28.53v15.88a.75.75 0 0 1-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.507-1.938-1.354A9.01 9.01 0 0 1 2.25 12c0-.83.112-1.633.322-2.396C2.806 8.756 3.63 8.25 4.51 8.25H6.75Z" />
+            </svg>
+        </button>
+        
+        <!-- YENİ: Durdurma Düğmesi -->
+        <button id="pause-button" class="control-button" title="Oyunu Durdur/Devam Et" style="display: none;">
+            <!-- Pause İkonu -->
+            <svg id="pause-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 5.25v13.5m-6-13.5v13.5" />
+            </svg>
+            <!-- Play İkonu (Durdurulduğunda) -->
+            <svg id="play-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" style="display: none;">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5.25 5.25v13.5l13.5-6.75L5.25 5.25Z" />
+            </svg>
+        </button>
+
+        <!-- Başlangıç Modalı (Mod Seçim Ekranı) -->
+        <div id="startModal" class="modal">
+            <h2>Letter Storm</h2>
+            <p>Düşen kelimeleri ve harfleri vurma çizgisine ulaşmadan yaz! Hızınızı seçin ve en yüksek puanı hedefleyin.</p>
+            <button id="startClassicButton" class="modal-button classic">Klasik Mod (3 Can)</button>
+            <button id="startSurvivalButton" class="modal-button survival">Hayatta Kalma (1 Can, Sonsuz)</button>
+            <button id="startTimeAttackButton" class="modal-button time-attack">Zamana Karşı (90 Saniye)</button>
+        </div>
+
+        <!-- Oyun Bitti Modalı -->
+        <div id="gameOverModal" class="modal" style="display: none;">
+            <h2>Oyun Bitti!</h2>
+            <p id="gameOverMessage">Canların tükendi. Tekrar denemek ister misin?</p>
+            <div id="final-score">Puan: 0</div>
+            
+            <!-- YENİ: İstatistik Bölümü -->
+            <div id="final-stats" class="text-left w-full mt-4 mb-6 text-lg">
+                <div class="flex justify-between p-2 rounded bg-gray-700">
+                    <span>Doğruluk Oranı:</span>
+                    <span id="final-accuracy" class="font-bold text-green-400">0%</span>
+                </div>
+                <div class="flex justify-between p-2 mt-2 rounded bg-gray-700">
+                    <span>Harf/Dakika (BPM):</span>
+                    <span id="final-bpm" class="font-bold text-blue-400">0</span>
+                </div>
+            </div>
+
+            <button id="restartButton" class="modal-button">Mod Seçimine Dön</button>
+        </div>
+    </div>
+
+    <script>
+        // Canvas ve Context
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // UI Elementleri
+        const scoreDisplay = document.getElementById('score');
+        const levelDisplay = document.getElementById('level');
+        const livesDisplay = document.getElementById('lives');
+        const timerDisplay = document.getElementById('timer');
+        const uiContainer = document.getElementById('ui-container');
+        const scoreStat = document.getElementById('score-stat');
+        const levelStat = document.getElementById('level-stat');
+        const livesStat = document.getElementById('lives-stat');
+        const timerStat = document.getElementById('timer-stat');
+
+        // Modal Elementleri
+        const startModal = document.getElementById('startModal');
+        const gameOverModal = document.getElementById('gameOverModal');
+        const startClassicButton = document.getElementById('startClassicButton');
+        const startSurvivalButton = document.getElementById('startSurvivalButton');
+        const startTimeAttackButton = document.getElementById('startTimeAttackButton');
+        const restartButton = document.getElementById('restartButton');
+        const finalScoreDisplay = document.getElementById('final-score');
+        const gameOverMessage = document.getElementById('gameOverMessage');
+        
+        // Ses Elementleri
+        const muteButton = document.getElementById('mute-button');
+        const muteIcon = document.getElementById('mute-icon');
+        const unmuteIcon = document.getElementById('unmute-icon');
+        let audioContext;
+        let isMuted = false;
+
+        // YENİ: Kontrol Düğmeleri
+        const pauseButton = document.getElementById('pause-button');
+        const pauseIcon = document.getElementById('pause-icon');
+        const playIcon = document.getElementById('play-icon');
+
+        // Oyun Değişkenleri
+        let objects = []; // Düşen kelimeler ve güçlendirmeler
+        let particles = []; // YENİ: Parçacıklar
+        let score = 0;
+        let level = 1;
+        let lives = 3;
+        let gameSpeed = 1.0;
+        let spawnInterval = 2000; // Milisaniye
+        let hitLineY; // Vurma çizgisi
+        let gameActive = false;
+        let activeTarget = null; // Şu an yazılan kelime/güçlendirme
+        let typedIndex = 0; // Kelimenin neresinde olduğumuz
+        
+        let slowMotionActive = false;
+        let slowMotionTimer = 0;
+        
+        let currentGameMode = 'classic'; // 'classic', 'survival', 'timeAttack'
+        let gameTimer = 90; // GÜNCELLEME: 90 Saniye
+        let gameTimerInterval;
+        
+        let spawnTimeout = null; 
+        
+        // YENİ: Durdurma (Pause) Değişkenleri
+        let isPaused = false;
+        let lastSpawnTime = 0;
+        let spawnTimeRemaining = 0;
+
+        // YENİ: Bir sonraki seviye için gereken puan
+        let pointsNeededForNextLevel = 120; 
+
+        // YENİ: İstatistik Değişkenleri
+        let totalCorrectStrokes = 0;
+        let totalStrokes = 0;
+        let gameStartTime = 0;
+
+        // Her seviye için "kullanılabilir" kelimeleri tutacak obje
+        let availableWords = {};
+
+        // GÜNCELLEME: Kelime listesi sağladığınız Türkçe kelimelerle değiştirildi.
+        // Listeler analiz edildi, temizlendi ve harf sayısına göre yeniden gruplandırıldı.
+        const wordList = {
+            1: ['a', 'e', 'ı', 'i', 'o', 'ö', 'u', 'ü', 'k', 'l', 'm', 'n', 'r', 't', 's', 'b', 'd'],
+            2: [
+                'ab', 'aç', 'ad', 'ak', 'al', 'am', 'an', 'ar', 'aş', 'at', 'ay', 'az', 'de', 'el',
+                'en', 'er', 'es', 'eş', 'et', 'ev', 'ha', 'iç', 'il', 'im', 'in', 'ip', 'iş', 'iz',
+                'ki', 'la', 'le', 'li', 'lo', 'lu', 'ma', 'me', 'mi', 'mu', 'na', 'ne', 'ni', 'nu',
+                'nü', 'od', 'oğ', 'ok', 'ol', 'on', 'or', 'ot', 'oy', 'öç', 'öd', 'öl', 'ön', 'öp',
+                'ör', 'öt', 'öv', 'öz', 'ra', 'ri', 'ru', 'sa', 'se', 'si', 'so', 'su', 'ta', 'te',
+                'ti', 'tu', 'uf', 'un', 'ur', 'us', 'uy', 'uç', 'uf', 'ulu', 'un', 'ur', 'us', 'uy',
+                'ün', 'ür', 'üst', 'üt', 'üz', 'va', 've', 'ya', 'ye', 'ze'
+            ],
+            3: [
+                'baş', 'bel', 'ben', 'bey', 'bir', 'boş', 'bu', 'dağ', 'dal', 'dar', 'dış', 'diş', 'düş',
+                'gel', 'gen', 'ger', 'güç', 'gül', 'gün', 'gür', 'hal', 'han', 'har', 'hat', 'hep',
+                'her', 'hiç', 'kaç', 'kal', 'kan', 'kar', 'kat', 'kıç', 'kıl', 'kır', 'kıy', 'kil',
+                'kim', 'kir', 'kiş', 'kit', 'kol', 'kon', 'kor', 'koş', 'kot', 'kök', 'kör', 'köy',
+                'kul', 'kur', 'kuş', 'laf', 'lak', 'lan', 'lap', 'lar', 'mal', 'man', 'men', 'mer',
+                'meş', 'met', 'mil', 'mim', 'nal', 'nam', 'nar', 'nas', 'nem', 'net', 'nim', 'not',
+                'pak', 'pay', 'pek', 'pil', 'pin', 'pis', 'pot', 'pul', 'put', 'ren', 'res', 'rol',
+                'ruh', 'run', 'saf', 'sak', 'sal', 'san', 'sap', 'sar', 'sek', 'sel', 'sen', 'ser',
+                'ses', 'sev', 'sıc', 'sığ', 'sık', 'sın', 'sır', 'sil', 'sim', 'sin', 'sir', 'sit',
+                'sol', 'son', 'sor', 'sun', 'sur', 'sus', 'şaş', 'şey', 'şiş', 'taç', 'tak', 'tal',
+                'tam', 'tan', 'tar', 'taş', 'tat', 'tek', 'tel', 'tem', 'ten', 'ter', 'tok', 'top',
+                'tor', 'toz', 'tun', 'tur', 'tut', 'tüf', 'tüm', 'tün', 'tür', 'tüt', 'var', 'ver',
+                'vur', 'yak', 'yal', 'yan', 'yap', 'yar', 'yaş', 'yat', 'yaz', 'yer', 'yet', 'yıl',
+                'yok', 'yol', 'yön', 'yum', 'yut', 'yüz', 'za', 'zar', 'zil', 'zir', 'zor', 'acı',
+                'ara', 'aşk', 'bağ', 'bak', 'bal', 'baz', 'beş', 'bin', 'biz', 'boy', 'can', 'cep',
+                'çay', 'çek', 'çığ', 'çok', 'çöp', 'değ', 'deş', 'dil', 'din', 'diz', 'doğ', 'dört',
+                'düş', 'eğer', 'gaz', 'genç', 'gezi', 'göç', 'gök', 'göl', 'gör', 'güz', 'hak',
+                'halk', 'hata', 'hav', 'hey', 'his', 'iç', 'iğne', 'ilk', 'iyi', 'kaç', 'kafa',
+                'kah', 'kalp', 'kas', 'kasa', 'kay', 'kedi', 'kent', 'kere', 'kız', 'kilit', 'kira',
+                'koy', 'köprü', 'köşe', 'kral', 'kutu', 'küçük', 'küf', 'kül', 'kür', 'lale', 'lise',
+                'maç', 'mal', 'masa', 'mum', 'nakit', 'nere', 'not', 'oda', 'oğul', 'okul', 'olay',
+                'omuz', 'ordu', 'oyun', 'ödem', 'ödev', 'ölçü', 'ölüm', 'önem', 'özel', 'özen', 'para',
+                'park', 'pat', 'plan', 'post', 'renk', 'risk', 'rol', 'ruh', 'rüya', 'saç', 'sağ',
+                'sal', 'say', 'seç', 'sır', 'sıra', 'sırt', 'sim', 'sol', 'son', 'söz', 'su', 'sürü',
+                'şaka', 'şart', 'şey', 'şiş', 'tam', 'tanı', 'tarz', 'taş', 'tat', 'ten', 'ter',
+                'test', 'top', 'toz', 'tuz', 'tüp', 'tür', 'uyku', 'uzak', 'ümit', 'üst', 'vade',
+                'vali', 'var', 'ver', 'vücut', 'yağ', 'yan', 'yap', 'yas', 'yaş', 'yaz', 'yer',
+                'yıl', 'yine', 'yok', 'yol', 'yüz', 'zevk', 'zor'
+            ],
+            4: [
+                'abla', 'ağaç', 'ağır', 'ağrı', 'aile', 'akıl', 'akın', 'akış', 'akran',
+                'alan', 'alın', 'arka', 'artık', 'aşırı', 'atık', 'ayak', 'ayna', 'ayrı',
+                'batı', 'bazı', 'beri', 'bina', 'boru', 'bölü', 'bura', 'cuma', 'çağ',
+                'çamur', 'çanak', 'çarşı', 'çekiç', 'çelik', 'çift', 'çizgi', 'çocuk',
+                'çorba', 'dahil', 'dal', 'damla', 'dans', 'değer', 'deli', 'demir',
+                'deniz', 'derin', 'ders', 'devam', 'devir', 'dil', 'dize', 'doğru',
+                'dolu', 'dost', 'duygu', 'dünya', 'düzen', 'eder', 'elma', 'eski',
+                'evet', 'evren', 'fark', 'film', 'form', 'for', 'fuar', 'gaz', 'gece',
+                'genç', 'gerçek', 'gibi', 'giri', 'grup', 'gün', 'güneş', 'haber',
+                'hafif', 'halk', 'hata', 'hayal', 'hayat', 'hazır', 'hedef', 'hemen',
+                'henüz', 'hesap', 'hızlı', 'hukuk', 'ıslak', 'ışık', 'içeri', 'iklim',
+                'ikna', 'ilaç', 'ilçe', 'ilgi', 'imza', 'inan', 'ince', 'insan', 'işit',
+                'işlem', 'izin', 'kadın', 'kafa', 'kahve', 'kalem', 'kalp', 'kana',
+                'kanun', 'kapı', 'kara', 'karşı', 'kasa', 'kat', 'kavga', 'kaynak',
+                'kazan', 'kedi', 'kent', 'kere', 'kısa', 'kıyı', 'kilit', 'kimse',
+                'kira', 'kişi', 'kitap', 'konu', 'kork', 'kolay', 'koyu', 'köprü',
+                'köşe', 'kral', 'kredi', 'kutu', 'kuzey', 'küçük', 'lise', 'maç',
+                'madde', 'masa', 'masal', 'memur', 'merak', 'mesaj', 'metal', 'milyon',
+                'misal', 'model', 'motor', 'murat', 'müzik', 'nakit', 'neden', 'nefes',
+                'nere', 'niçin', 'niyet', 'nokta', 'nota', 'ocak', 'odak', 'oğul',
+                'okul', 'olay', 'omuz', 'onlar', 'ordu', 'orman', 'orta', 'oyun',
+                'ödem', 'ödev', 'ölçü', 'ölüm', 'önem', 'önce', 'örnek', 'özel',
+                'özen', 'para', 'park', 'parça', 'past', 'pazar', 'pencere', 'perde',
+                'plan', 'polis', 'port', 'posta', 'rahat', 'renk', 'resim', 'risk',
+                'sabah', 'saç', 'sağ', 'sakın', 'sanat', 'savaş', 'say', 'sayfa',
+                'sebe', 'seç', 'sefer', 'sevgi', 'sıcak', 'sınır', 'sıra', 'sırt',
+                'silah', 'sinir', 'siyah', 'soğuk', 'sokak', 'sonra', 'soru', 'süre',
+                'sürü', 'şaka', 'şarkı', 'şart', 'şehir', 'şekil', 'şimdi', 'şiir',
+                'tabak', 'tablo', 'tahta', 'takım', 'tanı', 'taraf', 'tarz', 'tat',
+                'tatil', 'tavır', 'teker', 'temiz', 'tepki', 'teslim', 'test', 'toka',
+                'top', 'torba', 'tuz', 'tüken', 'tüp', 'tür', 'uçak', 'uyku', 'uzak',
+                'ücret', 'ülke', 'ümit', 'üst', 'üzere', 'vade', 'vakit', 'vali',
+                'vatan', 'vazife', 'veya', 'video', 'vücut', 'yağ', 'yakın', 'yalan',
+                'yangın', 'yanlış', 'yaprak', 'yarın', 'yaşam', 'yatak', 'yavaş',
+                'yazı', 'yemek', 'yeşil', 'yetki', 'yine', 'yorum', 'yüz', 'zafer',
+                'zaman', 'zarar', 'zemin', 'zevk', 'zor'
+            ],
+            5: [
+                'acele', 'açık', 'akşam', 'alçak', 'altın', 'amaç', 'anlam', 'anne',
+                'araba', 'arada', 'bahar', 'bakış', 'balık', 'barış', 'başka', 'bayrak',
+                'bazı', 'belki', 'benim', 'beyaz', 'bıçak', 'bilet', 'birlik', 'biraz',
+                'böyle', 'burada', 'cadde', 'cevap', 'çabuk', 'çalış', 'çevre', 'çiçek',
+                'daire', 'dakika', 'değil', 'değer', 'doğru', 'doktor', 'elbise',
+                'enerji', 'erken', 'fakat', 'fayda', 'fikir', 'fizik', 'gece', 'genç',
+                'güneş', 'hafif', 'hayal', 'hayat', 'hazır', 'hedef', 'hemen', 'henüz',
+                'hesap', 'hızlı', 'hukuk', 'içeri', 'ilaç', 'imza', 'insan', 'işlem',
+                'kabuk', 'kadın', 'kahve', 'kalem', 'kalp', 'kanun', 'karşı', 'kavga',
+                'kayıp', 'keşke', 'kelime', 'kısa', 'kitap', 'kolay', 'koltuk', 'konu',
+                'kulak', 'küçük', 'lütfen', 'madde', 'makine', 'memur', 'merak', 'mesaj',
+                'mevsim', 'meyve', 'milyon', 'misal', 'model', 'motor', 'muhtaç', 'murat',
+                'müzik', 'nakit', 'neden', 'nefes', 'niyet', 'nokta', 'normal', 'ocak',
+                'odak', 'okul', 'olay', 'onlar', 'orman', 'orta', 'ortak', 'oyun',
+                'önce', 'önem', 'örnek', 'özel', 'özen', 'para', 'parça', 'pazar',
+                'pencere', 'perde', 'polis', 'posta', 'rahat', 'resim', 'sabah', 'sağlık',
+                'sakın', 'sanat', 'saniye', 'savaş', 'sayfa', 'sebep', 'sefer', 'sevgi',
+                'sıcak', 'sınır', 'sigara', 'silah', 'sinir', 'siyah', 'soğuk', 'sokak',
+                'sonra', 'soru', 'sözlük', 'süre', 'sürü', 'şarkı', 'şehir', 'şekil',
+                'şimdi', 'şiir', 'tabak', 'tablo', 'tahta', 'takım', 'taraf', 'tarz',
+                'tatil', 'tavır', 'teker', 'tekrar', 'temiz', 'tepki', 'teslim', 'teşekkür',
+                'torba', 'tüken', 'türlü', 'uçak', 'uzak', 'ücret', 'ülke', 'ümit',
+                'üzere', 'vakit', 'vatan', 'vazife', 'video', 'vücut', 'yabancı', 'yağmur',
+                'yakın', 'yalan', 'yanlış', 'yaprak', 'yarın', 'yaşam', 'yatak', 'yavaş',
+                'yemek', 'yeşil', 'yetki', 'yorum', 'yüzey', 'zafer', 'zaman', 'zarar',
+                'zemin', 'zengin', 'zorunlu'
+            ],
+            6: [
+                'abartı', 'açık', 'akşam', 'anlam', 'araba', 'arada', 'aralık', 'artık',
+                'aşırı', 'bayrak', 'belki', 'beyaz', 'bıçak', 'bilet', 'birlik', 'biraz',
+                'böyle', 'burada', 'cadde', 'cevap', 'çabuk', 'çalış', 'çevre', 'çiçek',
+                'çizgi', 'çocuk', 'çorba', 'dakika', 'damla', 'değer', 'demir', 'deniz',
+                'derin', 'devam', 'devir', 'dikkat', 'doğru', 'doktor', 'dolap', 'duygu',
+                'dünya', 'düzen', 'eğitim', 'ekmek', 'elbise', 'enerji', 'erken',
+                'fayda', 'fırsat', 'garip', 'gerçek', 'girmek', 'görüş', 'hafta',
+                'hareket', 'harita', 'hastalık', 'hatıra', 'hayat', 'hazır', 'hedef',
+                'hemen', 'henüz', 'hesap', 'heyecan', 'hizmet', 'hukuk', 'ihtiyaç',
+                'iklim', 'ilaç', 'ilişki', 'imkan', 'insan', 'işlem', 'kabuk', 'kabul',
+                'kadın', 'kahve', 'kalem', 'kanun', 'karanlık', 'kardeş', 'karşı',
+                'kavga', 'kaynak', 'kazan', 'kelime', 'kimse', 'kitap', 'koltuk',
+                'kontrol', 'konu', 'kulak', 'küçük', 'lütfen', 'madde', 'makale',
+                'makine', 'mantık', 'memur', 'merak', 'merkez', 'mesafe', 'mesaj',
+                'meslek', 'mevsim', 'meyve', 'milyon', 'mücadele', 'müdür', 'mümkün',
+                'müşteri', 'müzik', 'neden', 'nefes', 'normal', 'numara', 'okul',
+                'olay', 'onlar', 'organ', 'orman', 'ortak', 'pazar', 'pencere',
+                'perde', 'peynir', 'polis', 'posta', 'problem', 'program', 'rahat',
+                'resim', 'sabah', 'sağlık', 'sakin', 'sanat', 'saniye', 'savaş',
+                'sayfa', 'sebep', 'seçim', 'sefer', 'sektör', 'servis', 'sevgi',
+                'sıcak', 'sigara', 'silah', 'sinir', 'sistem', 'siyah', 'soğuk',
+                'sokak', 'sonuç', 'sonra', 'soru', 'sorun', 'sözlük', 'süre',
+                'sürekli', 'şarkı', 'şehir', 'şekil', 'şimdi', 'şirket', 'tabak',
+                'taban', 'tabii', 'tablo', 'tahta', 'takım', 'taraf', 'tarih',
+                'tatil', 'tavır', 'tehlike', 'teker', 'tekrar', 'telefon', 'televizyon',
+                'temel', 'temiz', 'tepki', 'tercih', 'teslim', 'tespit', 'teşekkür',
+                'toplum', 'toprak', 'türlü', 'ücret', 'ülke', 'ümit', 'üniversite',
+                'üzeri', 'üzere', 'vakit', 'vatan', 'vazife', 'vücut', 'yabancı',
+                'yağmur', 'yakın', 'yalan', 'yanlış', 'yaprak', 'yarar', 'yardım',
+                'yarın', 'yaşam', 'yatak', 'yavaş', 'yemek', 'yeşil', 'yetenek',
+                'yetki', 'yöntem', 'yüzey', 'zaman', 'zarar', 'zemin', 'zengin',
+                'zorunlu'
+            ],
+            7: [
+                'acımak', 'beriden', 'aniden', 'aralık', 'ayrıntı', 'başarı', 'başkan', 'belirlemek',
+                'birlikte', 'boyunca', 'bölüm', 'çalışma', 'çarşamba', 'çerçeve',
+                'çözüm', 'davranış', 'değerli', 'değişim', 'değişik', 'demek',
+                'destek', 'devam', 'dikkate', 'duygu', 'düşünce', 'düzey', 'ekonomik',
+                'elektrik', 'endişe', 'etkili', 'evrensel', 'faaliyet', 'farklı',
+                'fotoğraf', 'gelişme', 'gelişmek', 'genel', 'genellikle', 'gerçek',
+                'gerek', 'gerekli', 'görev', 'göstermek', 'güvenlik', 'hareket',
+                'hastalık', 'hazırlık', 'hemen', 'herkes', 'heyecan', 'hizmet',
+                'ihtiyaç', 'ilişki', 'ilginç', 'imkan', 'inceleme', 'karakter',
+                'karanlık', 'karar', 'karşılık', 'kavga', 'kaynak', 'kazanmak',
+                'kelime', 'kontrol', 'korumak', 'kültür', 'makale', 'malzeme',
+                'mantık', 'mesafe', 'meslek', 'meydan', 'mücadele', 'mümkün',
+                'müşteri', 'nedenle', 'olanak', 'oldukça', 'olumlu', 'önemli',
+                'organizasyon', 'ortaya', 'özellik', 'perşembe', 'problem', 'program',
+                'psikolojik', 'sağlamak', 'sadece', 'saldırı', 'sebep', 'seçenek',
+                'sektör', 'servis', 'sigara', 'sistem', 'siyasi', 'sonuç', 'sorun',
+                'söylemek', 'sözlük', 'sürekli', 'tehlike', 'telefon', 'televizyon',
+                'temsilci', 'teşekkür', 'toplantı', 'toplum', 'türkiye', 'üretim',
+                'üzerine', 'yabancı', 'yaklaşım', 'yalnız', 'yapmak', 'yardım',
+                'yetenek', 'yönetim', 'yöntem', 'yüksek', 'yüzden', 'zengin',
+                'zorunda', 'zorunlu', 'tebessüm', 'ataerkil', 'anaerkil'
+            ]
+        };
+
+        // --- YENİ: Parçacık Sınıfı ---
+        class Particle {
+            constructor(x, y, char) {
+                this.x = x;
+                this.y = y;
+                this.char = char;
+                this.size = 20;
+                this.speedX = Math.random() * 6 - 3; // -3 ile +3 arası
+                this.speedY = Math.random() * -5 - 2; // -2 ile -7 arası (yukarı)
+                this.gravity = 0.3;
+                this.life = 100; // Kare (frame) ömrü
+            }
+
+            update() {
+                this.speedY += this.gravity;
+                this.x += this.speedX;
+                this.y += this.speedY;
+                this.life--;
+            }
+
+            draw() {
+                ctx.font = `${this.size}px Inter`;
+                ctx.fillStyle = `rgba(255, 255, 255, ${this.life / 100})`; // Solma efekti
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(this.char, this.x, this.y);
+            }
+        }
+
+        // --- Nesne Sınıfı ---
+        class FallingObject {
+            // ... (Değişiklik yok) ...
+            constructor(word, x, y, speed, type = 'word') {
+                this.word = word;
+                this.x = x;
+                this.y = y;
+                this.speed = speed;
+                this.type = type; // 'word', 'slow', 'life', 'clear'
+                this.width = ctx.measureText(this.word).width + 20; // Kelime genişliği + dolgu
+            }
+
+            // Nesneyi güncelle (hareket)
+            update(currentSpeed) {
+                this.y += currentSpeed * (slowMotionActive ? 0.5 : 1);
+            }
+
+            // Nesneyi çiz
+            draw(isActiveTarget, currentIndex) {
+                if (this.type === 'word') {
+                    this.drawWord(isActiveTarget, currentIndex);
+                } else {
+                    this.drawPowerUp();
+                }
+            }
+
+            // Normal kelime çiz
+            drawWord(isActiveTarget, currentIndex) {
+                ctx.font = '24px Inter';
+                const padding = 10;
+                this.width = ctx.measureText(this.word).width + (padding * 2);
+                const boxHeight = 40;
+
+                // Kutu
+                ctx.fillStyle = isActiveTarget ? '#3b82f6' : '#374151'; // Aktifse Mavi, değilse Gri
+                ctx.strokeStyle = isActiveTarget ? '#93c5fd' : '#6b7280';
+                ctx.lineWidth = 3;
+                
+                ctx.beginPath();
+                ctx.roundRect(this.x - this.width / 2, this.y - boxHeight / 2, this.width, boxHeight, 8);
+                ctx.fill();
+                ctx.stroke();
+
+                // Metin (Tümü)
+                ctx.fillStyle = '#ffffff'; // Beyaz
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                
+                // Eğer aktif hedefse, yazılan kısmı farklı renkte göster
+                if (isActiveTarget && currentIndex > 0) {
+                    const typedPart = this.word.substring(0, currentIndex);
+                    const remainingPart = this.word.substring(currentIndex);
+                    
+                    const typedWidth = ctx.measureText(typedPart).width;
+                    const totalWidth = ctx.measureText(this.word).width;
+                    const startX = this.x - totalWidth / 2;
+
+                    // Yazılmış kısım (Parlak Yeşil)
+                    ctx.fillStyle = '#4ade80';
+                    ctx.textAlign = 'left';
+                    ctx.fillText(typedPart, startX, this.y);
+                    
+                    // Kalan kısım (Beyaz)
+                    ctx.fillStyle = '#ffffff';
+                    ctx.textAlign = 'left';
+                    ctx.fillText(remainingPart, startX + typedWidth, this.y);
+
+                } else {
+                    // Normal metin
+                    ctx.textAlign = 'center';
+                    ctx.fillText(this.word, this.x, this.y);
+                }
+            }
+
+            // Güçlendirme çiz
+            drawPowerUp() {
+                const radius = 25;
+                this.width = radius * 2;
+                
+                // Dış Parlama Efekti
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, radius, 0, Math.PI * 2);
+                let gradient = ctx.createRadialGradient(this.x, this.y, radius / 2, this.x, this.y, radius);
+                
+                if (this.word === 's') { // Yavaşlat (Mavi)
+                    gradient.addColorStop(0, 'rgba(59, 130, 246, 1)');
+                    gradient.addColorStop(1, 'rgba(59, 130, 246, 0)');
+                    ctx.fillStyle = '#3b82f6';
+                } else if (this.word === 'l') { // Can (Yeşil)
+                    gradient.addColorStop(0, 'rgba(34, 197, 94, 1)');
+                    gradient.addColorStop(1, 'rgba(34, 197, 94, 0)');
+                    ctx.fillStyle = '#22c55e';
+                } else { // Temizle (Kırmızı)
+                    gradient.addColorStop(0, 'rgba(239, 68, 68, 1)');
+                    gradient.addColorStop(1, 'rgba(239, 68, 68, 0)');
+                    ctx.fillStyle = '#ef4444';
+                }
+                
+                ctx.shadowBlur = 20;
+                ctx.shadowColor = ctx.fillStyle;
+                ctx.fill();
+                ctx.shadowBlur = 0; // Gölgeyi sıfırla
+
+                // İç Daire
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, radius * 0.8, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+                ctx.fill();
+
+                // Harf
+                ctx.font = 'bold 28px Inter';
+                ctx.fillStyle = 'white';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(this.word.toUpperCase(), this.x, this.y);
+            }
+        }
+
+        // --- Ses Fonksiyonları --- (Değişiklik yok)
+        function initAudio() {
+            if (!audioContext) {
+                try {
+                    audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                } catch (e) {
+                    console.error("Web Audio API desteklenmiyor.", e);
+                }
+            }
+        }
+
+        function playSound(type) {
+            if (isMuted || !audioContext) return;
+
+            const oscillator = audioContext.createOscillator();
+            const gainNode = audioContext.createGain();
+            oscillator.connect(gainNode);
+            gainNode.connect(audioContext.destination);
+
+            if (type === 'hit') {
+                oscillator.type = 'triangle';
+                oscillator.frequency.setValueAtTime(880, audioContext.currentTime);
+                gainNode.gain.setValueAtTime(0.3, audioContext.currentTime);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.1);
+                oscillator.start();
+                oscillator.stop(audioContext.currentTime + 0.1);
+            } else if (type === 'miss') {
+                oscillator.type = 'square';
+                oscillator.frequency.setValueAtTime(110, audioContext.currentTime);
+                gainNode.gain.setValueAtTime(0.3, audioContext.currentTime);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.2);
+                oscillator.start();
+                oscillator.stop(audioContext.currentTime + 0.2);
+            } else if (type === 'powerup') {
+                oscillator.type = 'sine';
+                oscillator.frequency.setValueAtTime(1000, audioContext.currentTime);
+                gainNode.gain.setValueAtTime(0.4, audioContext.currentTime);
+                oscillator.frequency.exponentialRampToValueAtTime(1500, audioContext.currentTime + 0.15);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.15);
+                oscillator.start();
+                oscillator.stop(audioContext.currentTime + 0.15);
+            }
+        }
+        
+        function toggleMute() {
+            isMuted = !isMuted;
+            muteIcon.style.display = isMuted ? 'block' : 'none';
+            unmuteIcon.style.display = isMuted ? 'none' : 'block';
+        }
+        
+        // --- YENİ: Durdurma Fonksiyonu ---
+        function togglePause() {
+            if (!gameActive) return; // Sadece oyun aktifken çalış
+            isPaused = !isPaused;
+
+            if (isPaused) {
+                // Oyunu Durdur
+                clearTimeout(spawnTimeout);
+                if (currentGameMode === 'timeAttack') {
+                    clearInterval(gameTimerInterval);
+                }
+                
+                pauseIcon.style.display = 'none';
+                playIcon.style.display = 'block';
+                
+                // Kalan spawn süresini kaydet
+                spawnTimeRemaining = spawnInterval - (performance.now() - lastSpawnTime);
+
+            } else {
+                // Oyuna Devam Et
+                
+                // Spawn'ı devam ettir
+                spawnTimeout = setTimeout(() => {
+                    spawnWord(); // Kalan süreden sonra bir tane üret, sonra normal döngü
+                }, Math.max(0, spawnTimeRemaining));
+
+                // Time Attack'i devam ettir
+                if (currentGameMode === 'timeAttack') {
+                     gameTimerInterval = setInterval(() => {
+                        if (!gameActive || isPaused) { // Duraklatılırsa tekrar dur
+                            clearInterval(gameTimerInterval);
+                            return;
+                        }
+                        gameTimer--;
+                        timerDisplay.textContent = gameTimer;
+                        if (gameTimer <= 0) {
+                            clearInterval(gameTimerInterval);
+                            gameOver("Süren doldu!");
+                        }
+                    }, 1000);
+                }
+                
+                pauseIcon.style.display = 'block';
+                playIcon.style.display = 'none';
+                
+                // DeltaTime'ın patlamaması için
+                lastTime = performance.now(); 
+            }
+        }
+
+        // --- Oyun Başlatma ---
+        function startGame(mode) {
+            gameActive = true;
+            isPaused = false; 
+            currentGameMode = mode;
+            
+            // UI sıfırlama
+            score = 0;
+            level = 1;
+            objects = [];
+            particles = []; 
+            activeTarget = null;
+            typedIndex = 0;
+            gameSpeed = 1.0;
+            spawnInterval = 2000;
+            slowMotionActive = false;
+            slowMotionTimer = 0;
+            
+            // YENİ: İstatistikleri sıfırla
+            totalCorrectStrokes = 0;
+            totalStrokes = 0;
+            gameStartTime = performance.now(); // Oyunun başladığı an
+
+            // Kelime havuzunu sıfırla
+            availableWords = {};
+
+            // Modlara göre UI ve değişkenleri ayarla
+            if (mode === 'classic') {
+                lives = 3;
+                pointsNeededForNextLevel = 120; // Klasik mod 120 puan
+                levelStat.style.display = 'block'; 
+                livesStat.style.display = 'block';
+                timerStat.style.display = 'none';
+            } else if (mode === 'survival') {
+                lives = 1;
+                pointsNeededForNextLevel = 150; // GÜNCELLEME: İvme azaltıldı (150 puan)
+                levelStat.style.display = 'block'; 
+                livesStat.style.display = 'block';
+                timerStat.style.display = 'none';
+            } else if (mode === 'timeAttack') {
+                lives = 999; 
+                gameTimer = 90; 
+                pointsNeededForNextLevel = 80; // GÜNCELLEME: İlk seviye 80 puan
+                levelStat.style.display = 'block'; 
+                livesStat.style.display = 'none'; 
+                timerStat.style.display = 'block';
+                
+                // Zamanlayıcıyı başlat
+                if (gameTimerInterval) clearInterval(gameTimerInterval);
+                gameTimerInterval = setInterval(() => {
+                    if (!gameActive || isPaused) { 
+                        clearInterval(gameTimerInterval);
+                        return;
+                    }
+                    gameTimer--;
+                    timerDisplay.textContent = gameTimer;
+                    if (gameTimer <= 0) {
+                        clearInterval(gameTimerInterval);
+                        gameOver("Süren doldu!");
+                    }
+                }, 1000);
+            }
+            
+            updateUI();
+            
+            startModal.style.display = 'none';
+            gameOverModal.style.display = 'none';
+            uiContainer.style.display = 'flex';
+            muteButton.style.display = 'block';
+            pauseButton.style.display = 'block'; 
+            pauseIcon.style.display = 'block';   
+            playIcon.style.display = 'none';   
+            
+            initAudio(); // Sesi başlat
+            
+            if (spawnTimeout) clearTimeout(spawnTimeout);
+            lastSpawnTime = performance.now(); 
+            spawnWord(); // İlk kelimeyi üret
+            if (!gameLoop.running) gameLoop(); // Oyun döngüsünü başlat
+        }
+
+        function gameOver(message) {
+            gameActive = false;
+            clearTimeout(spawnTimeout);
+            if (gameTimerInterval) clearInterval(gameTimerInterval); 
+
+            // YENİ: İstatistik Hesaplama
+            const gameEndTime = performance.now();
+            const timeInSeconds = (gameEndTime - gameStartTime) / 1000;
+            const timeInMinutes = timeInSeconds / 60;
+
+            // BPM Hesapla (Harf/Dakika)
+            const bpm = (timeInMinutes > 0) ? (totalCorrectStrokes / timeInMinutes) : 0;
+            
+            // Doğruluk Hesapla
+            const accuracy = (totalStrokes > 0) ? (totalCorrectStrokes / totalStrokes) * 100 : 100;
+
+            // UI Güncelle
+            finalScoreDisplay.textContent = `Puan: ${score}`;
+            
+            // YENİ: İstatistikleri Ekrana Yazdır
+            const finalAccuracyDisplay = document.getElementById('final-accuracy');
+            const finalBpmDisplay = document.getElementById('final-bpm');
+            
+            finalAccuracyDisplay.textContent = `${accuracy.toFixed(1)}%`;
+            finalBpmDisplay.textContent = `${bpm.toFixed(0)}`; 
+
+            gameOverMessage.textContent = message;
+            gameOverModal.style.display = 'block';
+            uiContainer.style.display = 'none';
+            muteButton.style.display = 'none';
+            pauseButton.style.display = 'none'; 
+        }
+
+        // --- Arayüz Güncelleme ---
+        function updateUI() {
+            scoreDisplay.textContent = score;
+            levelDisplay.textContent = level;
+            livesDisplay.textContent = lives;
+            timerDisplay.textContent = gameTimer;
+        }
+
+        // --- YENİ: Parçalanma Efekti Fonksiyonu ---
+        function createDestructionEffect(obj) {
+            const word = obj.word;
+            // Kelimenin gerçek çizim başlangıç X'ini hesapla
+            ctx.font = '24px Inter'; // Ölçüm için doğru fontu ayarla
+            const totalWidth = ctx.measureText(word).width;
+            const startX = obj.x - totalWidth / 2;
+            let currentX = startX;
+
+            for (let i = 0; i < word.length; i++) {
+                const char = word[i];
+                const charWidth = ctx.measureText(char).width;
+                // Her harfin merkez X'ini hesapla
+                const charX = currentX + (charWidth / 2);
+                
+                particles.push(new Particle(charX, obj.y, char));
+                
+                currentX += charWidth;
+            }
+        }
+
+        // --- Klavye Dinleyicisi (GÜNCELLENDİ) ---
+        function handleKeyPress(event) {
+            if (!gameActive || isPaused) return; 
+
+            // YENİ: Önce modifier tuşları ayıkla
+            if (event.metaKey || event.ctrlKey || event.altKey || event.key === 'Shift' || event.key === 'Control' || event.key === 'Alt' || event.key === 'Meta') {
+                return; // Bunlar vuruştan sayılmaz
+            }
+
+            // Bu noktadan sonra basılan tuş geçerli bir "vuruş"tur.
+            totalStrokes++;
+
+            let key = event.key;
+            if (key.length === 1) {
+                key = key.toLowerCase();
+            }
+
+            // Aktif bir hedef var mı?
+            if (activeTarget) {
+                // Doğru harf mi?
+                if (key === activeTarget.word[typedIndex]) {
+                    typedIndex++;
+                    playSound('hit');
+                    
+                    totalCorrectStrokes++; // YENİ: Bu vuruş doğruydu
+                    score += 10;
+                    updateUI();
+                    checkLevelUp(); 
+
+                    // Kelime/Güçlendirme tamamlandı mı?
+                    if (typedIndex === activeTarget.word.length) {
+                        
+                        // Güçlendirme ise aktifleştir
+                        if (activeTarget.type !== 'word') {
+                            activatePowerUp(activeTarget.type);
+                        } else {
+                            createDestructionEffect(activeTarget);
+                        }
+
+                        objects.splice(objects.indexOf(activeTarget), 1);
+                        activeTarget = null;
+                        typedIndex = 0;
+                    }
+                } else {
+                    // Yanlış harf
+                    playSound('miss');
+                    activeTarget = null;
+                    typedIndex = 0;
+                }
+            } else {
+                // Aktif hedef yok, en yakındakini bul
+                let closestObject = null;
+                let minDistance = Infinity;
+
+                for (const obj of objects) {
+                    if (obj.word.startsWith(key)) {
+                        const distance = hitLineY - obj.y;
+                        if (distance < minDistance && distance > -50) { 
+                            minDistance = distance;
+                            closestObject = obj;
+                        }
+                    }
+                }
+
+                if (closestObject) {
+                    activeTarget = closestObject;
+                    typedIndex = 1;
+                    playSound('hit');
+                    
+                    totalCorrectStrokes++; // YENİ: Bu vuruş doğruydu
+                    score += 10;
+                    updateUI();
+                    checkLevelUp();
+                    
+                    // Eğer 1 harfliyse hemen tamamla
+                    if (activeTarget.word.length === 1) {
+                        
+                        if (activeTarget.type !== 'word') {
+                            activatePowerUp(activeTarget.type);
+                        } else {
+                            createDestructionEffect(activeTarget);
+                        }
+                        objects.splice(objects.indexOf(activeTarget), 1);
+                        activeTarget = null;
+                        typedIndex = 0;
+                    }
+                }
+            }
+        }
+        
+        // --- Seviye Kontrolü (GÜNCELLENDİ) ---
+        function checkLevelUp() {
+            // GÜNCELLEME: Modlara göre özelleştirilmiş seviye atlama
+            if (score >= pointsNeededForNextLevel) {
+                level++; // Seviyeyi bir arttır
+                
+                // Bir sonraki seviye için gereken puanı ayarla
+                if (currentGameMode === 'classic') {
+                    // Klasik mod: Her seviyede 120 puan
+                    pointsNeededForNextLevel += 120; 
+                } else if (currentGameMode === 'survival') {
+                    // Hayatta Kalma: Her seviyede 150 puan (daha yavaş ivme)
+                    pointsNeededForNextLevel += 150;
+                } else if (currentGameMode === 'timeAttack') {
+                    // Zamana Karşı: İlk level 80 puandı, sonrakiler 150 puan
+                    pointsNeededForNextLevel += 150;
+                }
+                
+                // Hızı arttır
+                gameSpeed += 0.2; 
+                
+                // Çıkma sıklığını azalt
+                spawnInterval = Math.max(500, spawnInterval * 0.9); 
+                
+                updateUI();
+            }
+        }
+
+        // --- Güçlendirme Fonksiyonları --- (Değişiklik yok)
+        function activatePowerUp(type) {
+            playSound('powerup');
+            if (type === 's') {
+                slowMotionActive = true;
+                slowMotionTimer = 5000; // 5 saniye
+            } else if (type === 'l') {
+                if (lives < 5) lives++;
+                updateUI();
+            } else if (type === 'c') {
+                // Sadece kelimeleri temizle, güçlendirmeler kalsın
+                objects = objects.filter(obj => obj.type !== 'word');
+                if (activeTarget && activeTarget.type === 'word') {
+                    activeTarget = null;
+                    typedIndex = 0;
+                }
+            }
+        }
+        
+        // --- Kelime Havuzu Yönetimi --- (Değişiklik yok)
+        function shuffleArray(array) {
+            let currentIndex = array.length,  randomIndex;
+            while (currentIndex != 0) {
+                randomIndex = Math.floor(Math.random() * currentIndex);
+                currentIndex--;
+                [array[currentIndex], array[randomIndex]] = [
+                    array[randomIndex], array[currentIndex]];
+            }
+            return array;
+        }
+
+        function getNextWord(currentLevel) {
+            const listLevel = Math.min(currentLevel, 7);
+            
+            if (!availableWords[listLevel] || availableWords[listLevel].length === 0) {
+                let wordsToShuffle = [...wordList[listLevel]];
+                if (listLevel === 1) {
+                    wordsToShuffle = Array(5).fill(wordList[listLevel]).flat();
+                }
+                availableWords[listLevel] = shuffleArray(wordsToShuffle);
+            }
+            
+            return availableWords[listLevel].pop();
+        }
+
+        // --- Kelime/Güçlendirme Üretme ---
+        function spawnWord() {
+            if (!gameActive || isPaused) return; // YENİ: Pause kontrolü
+
+            let word;
+            let type = 'word';
+            
+            // %15 ihtimalle güçlendirme üret (seviye 1 hariç)
+            if (level > 1 && Math.random() < 0.15) {
+                const powerUpTypes = ['s', 'l', 'c'];
+                type = powerUpTypes[Math.floor(Math.random() * powerUpTypes.length)];
+                word = type;
+            } else {
+                word = getNextWord(level);
+            }
+
+            const x = Math.random() * (canvas.width * 0.8) + (canvas.width * 0.1); 
+            const y = -20; 
+            
+            let newObject;
+            if(type === 'word') {
+                newObject = new FallingObject(word, x, y, gameSpeed, 'word');
+            } else {
+                newObject = new FallingObject(word, x, y, gameSpeed, word); // type: 's', 'l', 'c'
+            }
+
+            objects.push(newObject);
+            
+            lastSpawnTime = performance.now(); // YENİ: Son spawn zamanını kaydet
+            spawnTimeout = setTimeout(spawnWord, spawnInterval);
+        }
+
+        // --- Ana Oyun Döngüsü ---
+        let lastTime = 0;
+        function gameLoop(timestamp) {
+            
+            // GÜNCELLEME: Pause mantığı eklendi
+            if (isPaused) {
+                // Duraklatma ekranını çiz
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.font = 'bold 60px Inter';
+                ctx.fillStyle = 'white';
+                ctx.textAlign = 'center';
+                ctx.fillText('DURDURULDU', canvas.width / 2, canvas.height / 2);
+                
+                requestAnimationFrame(gameLoop); // Sadece pause ekranı için döngüye devam et
+                return; // Oyun mantığını çalıştırma
+            }
+
+            if (!gameActive) {
+                gameLoop.running = false;
+                return;
+            }
+            gameLoop.running = true;
+            
+            const deltaTime = (timestamp - lastTime) || 0; 
+            lastTime = timestamp;
+
+            // Canvas'ı temizle
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // YENİ: Parçacıkları güncelle ve çiz
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.update();
+                p.draw();
+                if (p.life <= 0) {
+                    particles.splice(i, 1);
+                }
+            }
+
+            // Vurma çizgisini çiz
+            ctx.fillStyle = 'rgba(255, 0, 0, 0.5)';
+            ctx.fillRect(0, hitLineY, canvas.width, 3);
+            
+            // Yavaşlatma zamanlayıcısını güncelle
+            if (slowMotionActive) {
+                slowMotionTimer -= deltaTime;
+                if (slowMotionTimer <= 0) {
+                    slowMotionActive = false;
+                }
+                // Yavaşlatma uyarısını çiz
+                ctx.font = 'bold 30px Inter';
+                ctx.fillStyle = '#3b82f6';
+                ctx.textAlign = 'center';
+                ctx.shadowColor = "black";
+                ctx.shadowBlur = 7;
+                ctx.fillText("YAVAŞLATMA AKTİF!", canvas.width / 2, 50);
+                ctx.shadowBlur = 0;
+            }
+
+            // Nesneleri güncelle ve çiz
+            for (let i = objects.length - 1; i >= 0; i--) {
+                const obj = objects[i];
+                obj.update(gameSpeed);
+                
+                const isActive = (obj === activeTarget);
+                obj.draw(isActive, isActive ? typedIndex : 0);
+
+                // Çizgiyi geçti mi? (Kaçırma)
+                if (obj.y > hitLineY + obj.width / 2) { 
+                    objects.splice(i, 1);
+                    
+                    if (obj === activeTarget) {
+                        activeTarget = null;
+                        typedIndex = 0;
+                    }
+
+                    if (obj.type === 'word' && currentGameMode !== 'timeAttack') {
+                        lives--;
+                        playSound('miss');
+                        updateUI();
+                        if (lives <= 0) {
+                            gameOver("Canların tükendi!");
+                            break;
+                        }
+                    }
+                }
+            }
+
+            requestAnimationFrame(gameLoop);
+        }
+        
+        // --- Olay Dinleyicileri ---
+        function onResize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            hitLineY = canvas.height - 100; 
+        }
+        window.addEventListener('resize', onResize);
+        window.addEventListener('keydown', handleKeyPress);
+        
+        // Mod seçim butonları
+        startClassicButton.addEventListener('click', () => startGame('classic'));
+        startSurvivalButton.addEventListener('click', () => startGame('survival'));
+        startTimeAttackButton.addEventListener('click', () => startGame('timeAttack'));
+        
+        // Yeniden Başla
+        restartButton.addEventListener('click', () => {
+            window.location.reload();
+        });
+        
+        // Kontrol Düğmeleri
+        muteButton.addEventListener('click', toggleMute);
+        pauseButton.addEventListener('click', togglePause); // YENİ
+        
+        // Başlangıçta UI'ı gizle
+        uiContainer.style.display = 'none';
+        muteButton.style.display = 'none';
+        pauseButton.style.display = 'none'; // YENİ
+
+        onResize();
+
+    </script>
+</body>
+</html>
